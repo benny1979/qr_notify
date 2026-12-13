@@ -8,12 +8,14 @@ account, nothing typed.
 
 - Door page: https://benny1979.github.io/qr_notify/
 - `door-qr.png` in this repo is the printed QR code, already pointing at the URL above.
-- Button config: a **secret** Gist (`7c25da9fc398fa08f7e7f028797305b5` — replaced
-  the original public one once we realised a `reply` field might hold a phone
-  number). Editing it directly in the Gist UI still works, but the easier way
-  is the admin tool below.
+- Button config: a **secret** (unlisted) Gist (`7c25da9fc398fa08f7e7f028797305b5`).
+  **Not private:** this public page fetches it anonymously and its URL is in
+  `index.html`, so anyone can read it. Never put a phone number or other
+  personal data in any field, `reply` included (audit 13.12.26: none there now).
+  Editing it directly in the Gist UI still works, but the easier way is the
+  admin tool below.
 - To edit buttons without touching the Gist UI or any code, use `gist_editor`
-  (a separate reusable project, `G:\My Drive\Notes\AI\gist_editor\NOTES.md`):
+  (a separate reusable project, `G:\My Drive\Dev\Apps\gist_editor\NOTES.md`):
   bookmark
   `https://benny1979.github.io/gist_editor/?gist=https://gist.githubusercontent.com/benny1979/7c25da9fc398fa08f7e7f028797305b5/raw/buttons.json&gistId=7c25da9fc398fa08f7e7f028797305b5&file=buttons.json`
   — password is the one saved in Bitwarden (see `gist_editor/NOTES.md`).
@@ -112,6 +114,15 @@ always send a proper `title`/`message` body, so this doesn't affect normal use.
   QR generator, e.g. qr-code-generator.com) and save it here as `door-qr.png`.
 - No need for a QR-generator tool in this repo — the target URL never changes,
   only the buttons inside the page do.
+
+## Delivery behaviour and tests (13.12.26)
+
+- `send()` checks `res.ok`, 8 s timeout per try (AbortController), one retry.
+  On failure: "Not sent" message, buttons re-enable after a 3 s cooldown.
+- Limit: Pipedream answers 200 as soon as it receives the request, so a failed
+  Pushover call inside the workflow still shows "Sent". Fix would be a
+  `$.respond` after the Pushover call (Pipedream UI, not this repo).
+- Test: `node test.mjs` (no deps; stub DOM + scripted fetch, 4 checks).
 
 ## Why this design (in case it needs revisiting)
 

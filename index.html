@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Door Notify</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,600;1,9..144,300&display=swap" rel="stylesheet">
 <style>
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -108,9 +110,20 @@
   const buttonsEl = document.getElementById('buttons');
   const statusEl = document.getElementById('status');
 
+  const TIMEOUT_MS = 8000;   // doorway cellular can stall; don't spin forever
+  const COOLDOWN_MS = 3000;  // after a failure, before buttons re-enable (no rapid-fire pushes)
+
+  async function fetchWithTimeout(url, opts = {}) {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+    try { return await fetch(url, { ...opts, signal: ctrl.signal }); }
+    finally { clearTimeout(t); }
+  }
+
   async function loadButtons() {
     try {
-      const res = await fetch(GIST_RAW_URL, { cache: 'no-store' });
+      const res = await fetchWithTimeout(GIST_RAW_URL, { cache: 'no-store' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
       const buttons = await res.json();
       buttonsEl.innerHTML = '';
       buttons.forEach(b => {
@@ -122,7 +135,7 @@
         const label = document.createElement('span');
         label.textContent = b.label;
         btn.append(emoji, label);
-        btn.addEventListener('click', () => send(b, btn));
+        btn.addEventListener('click', () => send(b));
         buttonsEl.appendChild(btn);
       });
     } catch (err) {
@@ -130,22 +143,30 @@
     }
   }
 
-  async function send(button, el) {
-    document.querySelectorAll('.door-btn').forEach(b => b.disabled = true);
+  async function send(button) {
+    const btns = document.querySelectorAll('.door-btn');
+    btns.forEach(b => b.disabled = true);  // synchronous, so a double tap can't send twice
     statusEl.classList.remove('sent');
     statusEl.textContent = 'Sending…';
-    try {
-      await fetch(PIPEDREAM_WEBHOOK_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title: button.title, message: button.message })
-      });
-      statusEl.textContent = button.reply || 'Sent — thank you.';
-      statusEl.classList.add('sent');
-    } catch (err) {
-      statusEl.textContent = 'Something went wrong — please try again.';
-      document.querySelectorAll('.door-btn').forEach(b => b.disabled = false);
+    const opts = {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: button.title, message: button.message })
+    };
+    // ponytail: one retry. A timed-out first try may still have landed, so a
+    // rare duplicate push is possible; better than a silent miss at the door.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const res = await fetchWithTimeout(PIPEDREAM_WEBHOOK_URL, opts);
+        if (res.ok) {
+          statusEl.textContent = button.reply || 'Sent — thank you.';
+          statusEl.classList.add('sent');
+          return;
+        }
+      } catch (err) { /* network error or timeout: retry */ }
     }
+    statusEl.textContent = 'Not sent — please try again in a moment.';
+    setTimeout(() => btns.forEach(b => b.disabled = false), COOLDOWN_MS);
   }
 
   loadButtons();

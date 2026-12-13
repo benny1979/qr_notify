@@ -1,6 +1,6 @@
 # Conventions
 
-- Single-file static site by design — don't split `index.html` into multiple
+- Single-file static site by design (plus `test.mjs`, run `node test.mjs`) — don't split `index.html` into multiple
   files or add a build step/framework for a page this small.
 - `GIST_RAW_URL` and `PIPEDREAM_WEBHOOK_URL` are the only two project-specific
   constants in `index.html`. Both are plain public URLs — fine to hardcode, don't
